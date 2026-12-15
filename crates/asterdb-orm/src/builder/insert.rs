@@ -146,14 +146,30 @@ impl<T: TableMeta> InsertBuilder<T> {
         let mut ctx = BindContext::<D>::new();
         let table = D::quote_ident(T::table_name());
 
-        let mut sql = if self.rows.is_empty() || self.rows[0].0.is_empty() {
+        let mut all_cols: Vec<&'static str> = Vec::new();
+        for (row_cols, _) in &self.rows {
+            for &col in row_cols {
+                if !all_cols.contains(&col) {
+                    all_cols.push(col);
+                }
+            }
+        }
+
+        let mut sql = if self.rows.is_empty() || all_cols.is_empty() {
             format!("INSERT INTO {table} DEFAULT VALUES")
         } else {
-            let cols = &self.rows[0].0;
-            let quoted_cols: Vec<String> = cols.iter().map(|c| D::quote_ident(c)).collect();
+            let quoted_cols: Vec<String> = all_cols.iter().map(|c| D::quote_ident(c)).collect();
             let mut value_groups = Vec::with_capacity(self.rows.len());
-            for (_, row_vals) in &self.rows {
-                let phs: Vec<String> = row_vals.iter().cloned().map(|v| ctx.bind(v)).collect();
+            for (row_cols, row_vals) in &self.rows {
+                let mut phs = Vec::with_capacity(all_cols.len());
+                for &col in &all_cols {
+                    let val = row_cols
+                        .iter()
+                        .position(|&c| c == col)
+                        .and_then(|idx| row_vals.get(idx).cloned())
+                        .unwrap_or(SqlValue::Null);
+                    phs.push(ctx.bind(val));
+                }
                 value_groups.push(format!("({})", phs.join(", ")));
             }
             format!(
