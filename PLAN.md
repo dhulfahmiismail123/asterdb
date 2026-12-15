@@ -10,9 +10,9 @@
 - [x] **1.5 Advanced SQL & Transactions (`SPEC 04`):** Implement `sql!` macro, aggregates (`GROUP BY`, `HAVING`), `CTE`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
 
 ## Phase 2: Relational Query API (`SPEC 05`)
-- [ ] **2.1 Relations Macro:** Implement `relations!` macro for `One<T>` and `Many<T>` with compile-time PK/FK type checks.
-- [ ] **2.2 Single-Query JSON Compiler:** Implement SQLite `json_group_array` + `json_object` correlated subquery compiler up to 3 nesting levels.
-- [ ] **2.3 Projection & Scoped Child Filtering:** Implement `exclude!` / `include!` and `.with_filtered(...)` with atomic query-counter integration tests asserting `query_count == 1`.
+- [x] **2.1 Relations Macro:** Implement `relations!` macro for `One<T>` and `Many<T>` with compile-time PK/FK type checks.
+- [x] **2.2 Single-Query JSON Compiler:** Implement SQLite `json_group_array` + `json_object` correlated subquery compiler up to 3 nesting levels.
+- [x] **2.3 Projection & Scoped Child Filtering:** Implement `exclude!` / `include!` and `.with_filtered(...)` with atomic query-counter integration tests asserting `query_count == 1`.
 
 ## Phase 3: Migration Kit Engine SQLite (`SPEC 06`, `SPEC 07`, `SPEC 08`)
 - [ ] **3.1 Static AST Extractor & Snapshot (`SPEC 06`):** Implement `syn` parser supporting single-file, multi-file, and recursive folder discovery into deterministic JSON snapshots.

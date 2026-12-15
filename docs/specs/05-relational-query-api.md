@@ -66,14 +66,14 @@ let users_with_posts = db
 ```
 
 ## Progress & Verification Checklist
-- [ ] **1. Relational Macro & Compiler Implementation**
-  - [ ] Implement `relations!` proc-macro generating `One<T>` and `Many<T>` descriptors and nested result structs.
-  - [ ] Implement single-query JSON aggregation compiler for SQLite and PostgreSQL (up to 3 nesting levels).
-  - [ ] Implement `exclude!` / `include!` projection and `.with_filtered(...)`.
-- [ ] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
-  - [ ] **Single-Statement Assertion:** Verify generated SQL for 3-level nested query contains only 1 top-level `SELECT`.
-  - [ ] **Dialect Functions & Exclusion:** Verify `json_group_array` vs `json_agg` output and verify excluded columns are omitted from `json_object` keys.
-- [ ] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/relational_query_test.rs` & `tests/compile_fail/`)**
-  - [ ] **Integration (Query Counter = 1):** Attach atomic query counter to `QueryExecutor` and assert `query_count == 1` for 3-level nested `find_many`.
-  - [ ] **Integration (Edge Cases):** Test 0-child `Many` (`vec![]`), `NULL` `One` (`None`), per-parent child `.limit(2)`, and `.find_first()` returning `None`.
-  - [ ] **Compile-Fail (`trybuild`):** Mismatched PK/FK types in `relations!` or attaching a relation belonging to another table fails compilation.
+- [x] **1. Relational Macro & Compiler Implementation**
+  - [x] Implement `relations!` proc-macro generating `One<T>` and `Many<T>` descriptors and nested result structs.
+  - [x] Implement single-query JSON aggregation compiler for SQLite and PostgreSQL (up to 3 nesting levels).
+  - [x] Implement `exclude!` / `include!` projection and `.with_filtered(...)`.
+- [x] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
+  - [x] **Single-Statement Assertion:** Verify generated SQL for 3-level nested query contains only 1 top-level `SELECT`.
+  - [x] **Dialect Functions & Exclusion:** Verify `json_group_array` vs `json_agg` output and verify excluded columns are omitted from `json_object` keys.
+- [x] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/relational_query_test.rs` & `tests/compile_fail/`)**
+  - [x] **Integration (Query Counter = 1):** Attach atomic query counter to `QueryExecutor` and assert `query_count == 1` for 3-level nested `find_many`.
+  - [x] **Integration (Edge Cases):** Test 0-child `Many` (`vec![]`), `NULL` `One` (`None`), per-parent child `.limit(2)`, and `.find_first()` returning `None`.
+  - [x] **Compile-Fail (`trybuild`):** Mismatched PK/FK types in `relations!` or attaching a relation belonging to another table fails compilation.
