@@ -79,13 +79,13 @@ let rows: Vec<(Uuid, i64, String)> = db
 ```
 
 ## Progress & Verification Checklist
-- [ ] **1. Expression & DML Builder Implementation**
-  - [ ] Implement `Expr<T>` and all comparison, logical, null, array, and pattern operators.
-  - [ ] Implement `SelectBuilder` (indexed positional tuple projections up to 16 columns), `InsertBuilder`, `UpdateBuilder`, and `DeleteBuilder`.
-- [ ] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
-  - [ ] **Operator Matrix:** Test all filter operators and nested `and`/`or`/`not` combinations asserting SQL and parameter ordering.
-  - [ ] **Empty Collection Edge Cases:** Verify `in_array(col, vec![])` compiles to `1 = 0` and `values_many(vec![])` safely no-ops.
-  - [ ] **Joins & Upserts:** Test `inner_join`, `left_join`, `on_conflict_do_nothing`, `on_conflict_do_update`, and `.returning()` in SQLite and PG.
-- [ ] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/crud_and_joins_test.rs` & `tests/compile_fail/`)**
-  - [ ] **Integration (SQLite `:memory:`):** Full CRUD, bulk insert (100 rows), upsert conflict resolution, `JOIN` with identical column names (`users.id` + `posts.id`), `LEFT JOIN` null handling, `fetch_one` vs `fetch_optional`.
-  - [ ] **Compile-Fail (`trybuild`):** Type mismatch in `eq`/`gt`/`.set()`, `is_null` on non-`Option<T>`, `on_eq` type mismatch, and referencing unjoined table columns fail compilation.
+- [x] **1. Expression & DML Builder Implementation**
+  - [x] Implement `Expr<T>` and all comparison, logical, null, array, and pattern operators.
+  - [x] Implement `SelectBuilder` (indexed positional tuple projections up to 16 columns), `InsertBuilder`, `UpdateBuilder`, and `DeleteBuilder`.
+- [x] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
+  - [x] **Operator Matrix:** Test all filter operators and nested `and`/`or`/`not` combinations asserting SQL and parameter ordering.
+  - [x] **Empty Collection Edge Cases:** Verify `in_array(col, vec![])` compiles to `1 = 0` and `values_many(vec![])` safely no-ops.
+  - [x] **Joins & Upserts:** Test `inner_join`, `left_join`, `on_conflict_do_nothing`, `on_conflict_do_update`, and `.returning()` in SQLite and PG.
+- [x] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/crud_and_joins_test.rs` & `tests/compile_fail/`)**
+  - [x] **Integration (SQLite `:memory:`):** Full CRUD, bulk insert (100 rows), upsert conflict resolution, `JOIN` with identical column names (`users.id` + `posts.id`), `LEFT JOIN` null handling, `fetch_one` vs `fetch_optional`.
+  - [x] **Compile-Fail (`trybuild`):** Type mismatch in `eq`/`gt`/`.set()`, `is_null` on non-`Option<T>`, `on_eq` type mismatch, and referencing unjoined table columns fail compilation.

@@ -1,11 +1,14 @@
 #![forbid(unsafe_code)]
 
+pub mod expr;
 pub mod pg;
 pub mod sqlite;
 
 pub use asterdb_core::{
-    CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect, TableDef,
+    BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
+    TableDef,
 };
+pub use expr::{ColumnRef, ColumnValue, Expr, FilterNode, and, not, or};
 use std::marker::PhantomData;
 
 #[derive(Debug)]
@@ -49,3 +52,4 @@ pub trait TableMeta {
 pub trait SameColumnBase<Other> {}
 impl<T> SameColumnBase<T> for T {}
 impl<T> SameColumnBase<Option<T>> for T {}
+impl<T> SameColumnBase<T> for Option<T> {}
