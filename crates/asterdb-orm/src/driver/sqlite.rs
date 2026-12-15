@@ -2,6 +2,7 @@ use crate::TableMeta;
 use crate::builder::select::CteDef;
 use crate::builder::{DeleteBuilder, InsertBuilder, UnboundSelect, UpdateBuilder};
 use crate::expr::TypedSubquery;
+use crate::relational::{HasRelations, RelationalQueryBuilder};
 use asterdb_core::{CompiledQuery, Error, Result, SqlValue};
 use sqlx::sqlite::{SqliteArguments, SqliteConnection, SqliteRow};
 use sqlx::{Acquire, FromRow, Sqlite, SqlitePool};
@@ -96,6 +97,10 @@ impl SqliteDb {
         DeleteBuilder::new()
     }
 
+    pub fn query<T: HasRelations>(&self, _table: T) -> RelationalQueryBuilder<T> {
+        RelationalQueryBuilder::new()
+    }
+
     pub async fn transaction<F, Fut, T>(&self, f: F) -> Result<T>
     where
         F: FnOnce(SqliteTx) -> Fut,
@@ -169,6 +174,10 @@ impl SqliteTx {
 
     pub fn delete<T: TableMeta>(&self, _table: T) -> DeleteBuilder<T> {
         DeleteBuilder::new()
+    }
+
+    pub fn query<T: HasRelations>(&self, _table: T) -> RelationalQueryBuilder<T> {
+        RelationalQueryBuilder::new()
     }
 
     pub async fn with_raw_conn<F, Fut, T>(&self, f: F) -> Result<T>

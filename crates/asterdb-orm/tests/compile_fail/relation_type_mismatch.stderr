@@ -1,0 +1,23 @@
+error[E0277]: the trait bound `i64: SameColumnBase<std::string::String>` is not satisfied
+  --> tests/compile_fail/relation_type_mismatch.rs:18:1
+   |
+18 | / relations! {
+19 | |     users {
+20 | |         posts: Many<Posts> { from: users.id, to: posts.author_code },
+21 | |     }
+22 | | }
+   | |_^ the trait `SameColumnBase<std::string::String>` is not implemented for `i64`
+   |
+help: the trait `SameColumnBase<T>` is implemented for `std::option::Option<T>`
+  --> src/lib.rs
+   |
+   | impl<T> SameColumnBase<T> for Option<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `assert_relation_compatible`
+  --> src/relational.rs
+   |
+   | pub const fn assert_relation_compatible<SrcTbl, FromTbl, ToTbl, V1, V2>(
+...
+   |     V1: SameColumnBase<V2>,
+   |         ^^^^^^^^^^^^^^^^^^ required by this bound in `assert_relation_compatible`
+   = note: this error originates in the macro `relations` (in Nightly builds, run with -Z macro-backtrace for more info)

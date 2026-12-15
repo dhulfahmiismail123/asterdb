@@ -10,7 +10,13 @@ pub use crate::expr::{
     in_subquery, is_not_null, is_null, like, lt, lte, max, min, ne, not, not_in_array, on_eq, or,
     sum,
 };
-pub use crate::{Column, Insertable, SameColumnBase, TableMeta, set, sql};
+pub use crate::relational::{
+    Cardinality, ChildIncludeBuilder, ColumnSelection, HasRelations, ManyRel, OneRel, RelationDef,
+    RelationalModel, RelationalQueryBuilder,
+};
+pub use crate::{
+    Column, Insertable, SameColumnBase, TableMeta, exclude_cols, include_cols, relations, set, sql,
+};
 pub use asterdb_core::{
     BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
     TableDef,

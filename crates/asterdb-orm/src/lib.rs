@@ -5,13 +5,14 @@ pub mod driver;
 pub mod expr;
 pub mod pg;
 pub mod prelude;
+pub mod relational;
 pub mod sqlite;
 
 pub use asterdb_core::{
     BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
     TableDef,
 };
-pub use asterdb_macros::sql;
+pub use asterdb_macros::{relations, sql};
 pub use builder::{
     AllColumns, CteDef, DeleteBuilder, InsertBuilder, NullableColumn, PreparedQuery, SelectBuilder,
     Selectable, UnboundSelect, UpdateBuilder, all,
@@ -23,6 +24,10 @@ pub use expr::{
     TypedSubquery, and, avg, between, count, count_all, eq, exists, gt, gte, ilike, in_array,
     in_subquery, is_not_null, is_null, like, lt, lte, max, min, ne, not, not_in_array, on_eq, or,
     sum,
+};
+pub use relational::{
+    Cardinality, ChildIncludeBuilder, ColumnSelection, HasRelations, ManyRel, OneRel, RelationDef,
+    RelationalModel, RelationalQueryBuilder,
 };
 use sqlx::FromRow;
 use sqlx::sqlite::SqliteRow;

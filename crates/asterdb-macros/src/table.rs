@@ -445,6 +445,18 @@ pub fn expand_table(
             }
         }
 
+        impl asterdb_orm::relational::RelationalModel for #struct_ident {
+            type Table = #table_struct_ident;
+
+            fn table_name() -> &'static str {
+                #table_name_str
+            }
+
+            fn all_columns() -> &'static [&'static str] {
+                &[#(#all_col_names),*]
+            }
+        }
+
         impl #table_struct_ident {
             pub fn table_schema(&self) -> asterdb_core::TableDef {
                 <Self as asterdb_orm::TableMeta>::schema()
