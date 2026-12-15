@@ -21,7 +21,7 @@ For each unchecked `[ ]` item in `PLAN.md`:
 2. Write the production implementation alongside every **Unit Test**, **Integration Test** (SQLite `:memory:` / Postgres), and **Compile-Fail Test** (`trybuild`) listed in that spec's **Progress & Verification Checklist**.
 3. Run the mandatory verification gate:
    ```bash
-   cargo test --workspace && cargo clippy --workspace -- -D warnings
+   ./scripts/verify.sh
    ```
 4. Fix all compiler errors, clippy warnings, or test failures until the command exits with status `0`.
 5. Update `[ ]` to `[x]` in `PLAN.md` and proceed immediately to the next item.

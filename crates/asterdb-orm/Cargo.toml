@@ -1,0 +1,21 @@
+[package]
+name = "asterdb-orm"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+asterdb-core = { version = "0.1.0", path = "../asterdb-core" }
+asterdb-macros = { version = "0.1.0", path = "../asterdb-macros" }
+chrono = "0.4.46"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "postgres", "json", "chrono", "uuid"] }
+tokio = { version = "1.54.2", features = ["full"] }
+uuid = "1.29.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+trybuild = "1.0.127"
