@@ -93,14 +93,14 @@ pub struct Posts {
 ```
 
 ## Progress & Verification Checklist
-- [ ] **1. Proc-Macro Implementation (`asterdb-macros`)**
-  - [ ] Parse `#[table("...")]` struct and emit `New<Struct>`, `<Struct>Table`, and `pub const <table_name>`.
-  - [ ] Support all column attributes and table-level constraints (`#[index]`, `#[unique_index]`, `#[composite_pk]`, `#[check]`).
-- [ ] **2. DDL Generation & Type Checks**
-  - [ ] Implement `TableSchema::to_create_sql::<D: Dialect>()` for SQLite and PostgreSQL.
-  - [ ] Emit compile-time type assertion for `references = Target::col`.
-- [ ] **3. Comprehensive Verification Tests (`tests/unit/macro_ddl_test.rs` & `tests/compile_fail/`)**
-  - [ ] **Unit Test:** Verify `CREATE TABLE` and `CREATE INDEX` DDL for all Rust types and modifiers in both SQLite and PG.
-  - [ ] **Unit Test:** Verify `New<Struct>` omits `auto_increment`, wraps `default` non-optional fields in `Option<T>`, and keeps `Option<T>` fields as single `Option<T>`.
-  - [ ] **Integration Test:** Execute DDL on live SQLite `:memory:` and verify `Error::CheckViolation` triggers on invalid `#[check]` data.
-  - [ ] **Compile-Fail (`trybuild`):** `references` type mismatch (`String` -> `i64`), conflicting `Option<T>` + `not_null`, empty struct, and invalid `on_delete` fail compilation.
+- [x] **1. Proc-Macro Implementation (`asterdb-macros`)**
+  - [x] Parse `#[table("...")]` struct and emit `New<Struct>`, `<Struct>Table`, and `pub const <table_name>`.
+  - [x] Support all column attributes and table-level constraints (`#[index]`, `#[unique_index]`, `#[composite_pk]`, `#[check]`).
+- [x] **2. DDL Generation & Type Checks**
+  - [x] Implement `TableSchema::to_create_sql::<D: Dialect>()` for SQLite and PostgreSQL.
+  - [x] Emit compile-time type assertion for `references = Target::col`.
+- [x] **3. Comprehensive Verification Tests (`tests/unit/macro_ddl_test.rs` & `tests/compile_fail/`)**
+  - [x] **Unit Test:** Verify `CREATE TABLE` and `CREATE INDEX` DDL for all Rust types and modifiers in both SQLite and PG.
+  - [x] **Unit Test:** Verify `New<Struct>` omits `auto_increment`, wraps `default` non-optional fields in `Option<T>`, and keeps `Option<T>` fields as single `Option<T>`.
+  - [x] **Integration Test:** Execute DDL on live SQLite `:memory:` and verify `Error::CheckViolation` triggers on invalid `#[check]` data.
+  - [x] **Compile-Fail (`trybuild`):** `references` type mismatch (`String` -> `i64`), conflicting `Option<T>` + `not_null`, empty struct, and invalid `on_delete` fail compilation.
