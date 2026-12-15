@@ -1,0 +1,5 @@
+error: conflicting nullability: `Option<T>` field cannot use `#[column(not_null)]`
+ --> tests/compile_fail/option_with_not_null.rs:8:14
+  |
+8 |     pub bio: Option<String>,
+  |              ^^^^^^

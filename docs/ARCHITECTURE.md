@@ -121,31 +121,24 @@ asterdb/
 │               ├── export.rs
 │               └── up.rs
 │
-└── tests/                              # Comprehensive multi-layer test suite
-    ├── unit/
+└── crates/*/tests/                     # Per-crate test suites executed by Cargo workspace
+    ├── asterdb-core/tests/
     │   ├── core_ast_test.rs            # Placeholders, SqlValue edge cases, Error mapping
-    │   ├── macro_ddl_test.rs           # All Rust types, modifiers, New<T> wrapping, indexes
-    │   ├── snapshot_diff_test.rs       # BTreeMap determinism, AST extraction, diff ordering
+    │   ├── snapshot_diff_test.rs       # BTreeMap determinism, diff ordering
     │   └── dialect_ddl_test.rs         # SQLite 12-Step DDL & Postgres ALTER/ENUM DDL
-    ├── integration_sqlite/
+    ├── asterdb-orm/tests/
+    │   ├── macro_ddl_test.rs           # All Rust types, modifiers, New<T> wrapping, indexes
     │   ├── crud_and_joins_test.rs      # CRUD, bulk insert, upsert, JOIN column alias safety
     │   ├── advanced_sql_tx_test.rs     # sql! safety, GROUP BY/HAVING, CTE, prepare(), rollback
-    │   └── relational_query_test.rs    # 1-query counter assertion, 3-level nesting, sub-filters
-    ├── integration_pg/
+    │   ├── relational_query_test.rs    # 1-query counter assertion, 3-level nesting, sub-filters
     │   ├── pg_types_and_enum_test.rs   # PG native UUID, JSONB, #[pg_enum], custom schema namespace
-    │   └── pg_relational_test.rs       # PG json_agg / json_build_object single-query verification
-    ├── kit_e2e/
-    │   ├── cli_lifecycle_test.rs       # init -> generate -> migrate -> push -> pull -> check -> export -> up
-    │   ├── migration_safety_test.rs    # SHA-256 tamper abort, concurrent lock, bad SQL rollback
-    │   └── sqlite_12step_data_test.rs  # Zero data loss + generated_as exclusion during table recreation
-    └── compile_fail/
-        ├── runner.rs                   # trybuild test harness
-        ├── fk_type_mismatch.rs
-        ├── query_type_mismatch.rs
-        ├── unjoined_column.rs
-        ├── having_without_groupby.rs
-        ├── generated_col_mutation.rs
-        └── invalid_relation.rs
+    │   ├── pg_relational_test.rs       # PG json_agg / json_build_object single-query verification
+    │   ├── compile_fail.rs             # trybuild test harness
+    │   └── compile_fail/               # Compile-fail UI test cases
+    └── asterdb-kit/tests/
+        ├── cli_lifecycle_test.rs       # init -> generate -> migrate -> push -> pull -> check -> export -> up
+        ├── migration_safety_test.rs    # SHA-256 tamper abort, concurrent lock, bad SQL rollback
+        └── sqlite_12step_data_test.rs  # Zero data loss + generated_as exclusion during table recreation
 ```
 
 ---

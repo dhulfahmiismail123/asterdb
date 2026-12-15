@@ -1,0 +1,5 @@
+error: invalid `on_delete` action; expected one of: `cascade`, `set null`, `restrict`, `no action`
+  --> tests/compile_fail/invalid_on_delete.rs:13:50
+   |
+13 |     #[column(references = Users::id, on_delete = "drop")]
+   |                                                  ^^^^^^

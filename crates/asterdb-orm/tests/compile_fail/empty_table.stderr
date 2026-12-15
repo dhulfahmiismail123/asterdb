@@ -1,0 +1,5 @@
+error: #[table] requires at least one column
+ --> tests/compile_fail/empty_table.rs:4:12
+  |
+4 | pub struct Empty {}
+  |            ^^^^^
