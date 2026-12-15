@@ -30,7 +30,7 @@ impl ColumnValue<Option<String>> for &str {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ColumnRef {
     pub table: &'static str,
     pub name: &'static str,
@@ -48,6 +48,63 @@ impl ColumnRef {
             D::quote_ident(self.name)
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Asc,
+    Desc,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrderByClause<T> {
+    pub col: ColumnRef,
+    pub direction: Direction,
+    _marker: PhantomData<fn() -> T>,
+}
+
+impl<T> OrderByClause<T> {
+    pub fn new(col: ColumnRef, direction: Direction) -> Self {
+        Self {
+            col,
+            direction,
+            _marker: PhantomData,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub struct SetAssignment<T> {
+    pub column: &'static str,
+    pub value: SqlValue,
+    _marker: PhantomData<fn() -> T>,
+}
+
+impl<T> Clone for SetAssignment<T> {
+    fn clone(&self) -> Self {
+        Self {
+            column: self.column,
+            value: self.value.clone(),
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<T> SetAssignment<T> {
+    pub fn new<V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Self {
+        Self {
+            column: col.name,
+            value: val.into_sql_value(),
+            _marker: PhantomData,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JoinOn<Left, Right> {
+    pub left: ColumnRef,
+    pub right: ColumnRef,
+    _marker: PhantomData<fn() -> (Left, Right)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +140,7 @@ impl FilterNode {
             }
             Self::Ne(col, val) => {
                 let ph = ctx.bind(val.clone());
-                format!("{} <> {ph}", col.render::<D>(qualified))
+                format!("{} != {ph}", col.render::<D>(qualified))
             }
             Self::Gt(col, val) => {
                 let ph = ctx.bind(val.clone());
@@ -163,7 +220,7 @@ impl FilterNode {
                     .iter()
                     .map(|node| node.to_sql(ctx, qualified))
                     .collect();
-                parts.join(" AND ")
+                format!("({})", parts.join(" AND "))
             }
             Self::Or(items) => {
                 if items.is_empty() {
@@ -171,10 +228,7 @@ impl FilterNode {
                 }
                 let parts: Vec<String> = items
                     .iter()
-                    .map(|node| match node {
-                        Self::And(_) => format!("({})", node.to_sql(ctx, qualified)),
-                        _ => node.to_sql(ctx, qualified),
-                    })
+                    .map(|node| node.to_sql(ctx, qualified))
                     .collect();
                 format!("({})", parts.join(" OR "))
             }
@@ -185,7 +239,7 @@ impl FilterNode {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expr<T> {
-    pub(crate) node: FilterNode,
+    pub node: FilterNode,
     _table: PhantomData<fn() -> T>,
 }
 
@@ -201,70 +255,175 @@ impl<T> Expr<T> {
         self.node
     }
 
-    pub fn and(self, other: Expr<T>) -> Self {
-        Self::from_node(FilterNode::And(vec![self.node, other.node]))
-    }
-
-    pub fn or(self, other: Expr<T>) -> Self {
-        Self::from_node(FilterNode::Or(vec![self.node, other.node]))
-    }
-
     pub fn to_sql<D: Dialect>(&self, ctx: &mut BindContext<D>, qualified: bool) -> String {
         self.node.to_sql(ctx, qualified)
     }
 }
 
-pub fn and<T>(exprs: impl IntoIterator<Item = Expr<T>>) -> Expr<T> {
-    let nodes: Vec<FilterNode> = exprs.into_iter().map(Expr::into_node).collect();
-    Expr::from_node(FilterNode::And(nodes))
+pub trait IntoExpr {
+    type Tables;
+    fn into_filter_node(self) -> FilterNode;
 }
 
-pub fn or<T>(exprs: impl IntoIterator<Item = Expr<T>>) -> Expr<T> {
-    let nodes: Vec<FilterNode> = exprs.into_iter().map(Expr::into_node).collect();
-    Expr::from_node(FilterNode::Or(nodes))
+pub struct SingleTable<T>(PhantomData<fn() -> T>);
+
+impl<T> IntoExpr for Expr<T> {
+    type Tables = SingleTable<T>;
+    fn into_filter_node(self) -> FilterNode {
+        self.node
+    }
 }
 
-pub fn not<T>(expr: Expr<T>) -> Expr<T> {
-    Expr::from_node(FilterNode::Not(Box::new(expr.node)))
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScopedExpr<Tables> {
+    pub node: FilterNode,
+    _tables: PhantomData<fn() -> Tables>,
+}
+
+impl<Tables> ScopedExpr<Tables> {
+    pub fn to_sql<D: Dialect>(&self, ctx: &mut BindContext<D>, qualified: bool) -> String {
+        self.node.to_sql(ctx, qualified)
+    }
+}
+
+impl<Tables> IntoExpr for ScopedExpr<Tables> {
+    type Tables = Tables;
+    fn into_filter_node(self) -> FilterNode {
+        self.node
+    }
+}
+
+pub fn eq<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Eq(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn ne<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Ne(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn gt<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Gt(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn gte<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Gte(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn lt<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Lt(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn lte<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
+    Expr::from_node(FilterNode::Lte(col.col_ref(), val.into_sql_value()))
+}
+
+pub fn is_null<T, V>(col: Column<T, Option<V>>) -> Expr<T> {
+    Expr::from_node(FilterNode::IsNull(col.col_ref()))
+}
+
+pub fn is_not_null<T, V>(col: Column<T, Option<V>>) -> Expr<T> {
+    Expr::from_node(FilterNode::IsNotNull(col.col_ref()))
+}
+
+pub fn in_array<T, V, I, A>(col: Column<T, V>, values: I) -> Expr<T>
+where
+    I: IntoIterator<Item = A>,
+    A: ColumnValue<V>,
+{
+    let vals = values
+        .into_iter()
+        .map(ColumnValue::into_sql_value)
+        .collect();
+    Expr::from_node(FilterNode::InArray(col.col_ref(), vals))
+}
+
+pub fn not_in_array<T, V, I, A>(col: Column<T, V>, values: I) -> Expr<T>
+where
+    I: IntoIterator<Item = A>,
+    A: ColumnValue<V>,
+{
+    let vals = values
+        .into_iter()
+        .map(ColumnValue::into_sql_value)
+        .collect();
+    Expr::from_node(FilterNode::NotInArray(col.col_ref(), vals))
+}
+
+pub fn between<T, V, A: ColumnValue<V>, B: ColumnValue<V>>(
+    col: Column<T, V>,
+    low: A,
+    high: B,
+) -> Expr<T> {
+    Expr::from_node(FilterNode::Between(
+        col.col_ref(),
+        low.into_sql_value(),
+        high.into_sql_value(),
+    ))
+}
+
+pub fn like<T>(col: Column<T, String>, pattern: impl Into<String>) -> Expr<T> {
+    Expr::from_node(FilterNode::Like(col.col_ref(), pattern.into()))
+}
+
+pub fn ilike<T>(col: Column<T, String>, pattern: impl Into<String>) -> Expr<T> {
+    Expr::from_node(FilterNode::Ilike(col.col_ref(), pattern.into()))
+}
+
+pub fn and<A: IntoExpr, B: IntoExpr>(left: A, right: B) -> ScopedExpr<(A::Tables, B::Tables)> {
+    ScopedExpr {
+        node: FilterNode::And(vec![left.into_filter_node(), right.into_filter_node()]),
+        _tables: PhantomData,
+    }
+}
+
+pub fn or<A: IntoExpr, B: IntoExpr>(left: A, right: B) -> ScopedExpr<(A::Tables, B::Tables)> {
+    ScopedExpr {
+        node: FilterNode::Or(vec![left.into_filter_node(), right.into_filter_node()]),
+        _tables: PhantomData,
+    }
+}
+
+pub fn not<A: IntoExpr>(expr: A) -> ScopedExpr<A::Tables> {
+    ScopedExpr {
+        node: FilterNode::Not(Box::new(expr.into_filter_node())),
+        _tables: PhantomData,
+    }
+}
+
+pub fn on_eq<T1, T2, V1, V2>(c1: Column<T1, V1>, c2: Column<T2, V2>) -> JoinOn<T1, T2>
+where
+    V1: SameColumnBase<V2>,
+{
+    JoinOn {
+        left: c1.col_ref(),
+        right: c2.col_ref(),
+        _marker: PhantomData,
+    }
 }
 
 impl<T, V> Column<T, V> {
-    fn col_ref(&self) -> ColumnRef {
-        ColumnRef {
-            table: self.table,
-            name: self.name,
-        }
-    }
-
     pub fn eq<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Eq(self.col_ref(), val.into_sql_value()))
+        eq(*self, val)
     }
 
     pub fn ne<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Ne(self.col_ref(), val.into_sql_value()))
+        ne(*self, val)
     }
 
     pub fn gt<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Gt(self.col_ref(), val.into_sql_value()))
+        gt(*self, val)
     }
 
     pub fn gte<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Gte(self.col_ref(), val.into_sql_value()))
+        gte(*self, val)
     }
 
     pub fn lt<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Lt(self.col_ref(), val.into_sql_value()))
+        lt(*self, val)
     }
 
     pub fn lte<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
-        Expr::from_node(FilterNode::Lte(self.col_ref(), val.into_sql_value()))
-    }
-
-    pub fn eq_col<OtherT, OtherV>(&self, other: Column<OtherT, OtherV>) -> Expr<T>
-    where
-        V: SameColumnBase<OtherV>,
-    {
-        Expr::from_node(FilterNode::EqCol(self.col_ref(), other.col_ref()))
+        lte(*self, val)
     }
 
     pub fn in_array<I, A>(&self, values: I) -> Expr<T>
@@ -272,11 +431,7 @@ impl<T, V> Column<T, V> {
         I: IntoIterator<Item = A>,
         A: ColumnValue<V>,
     {
-        let vals = values
-            .into_iter()
-            .map(ColumnValue::into_sql_value)
-            .collect();
-        Expr::from_node(FilterNode::InArray(self.col_ref(), vals))
+        in_array(*self, values)
     }
 
     pub fn not_in_array<I, A>(&self, values: I) -> Expr<T>
@@ -284,46 +439,30 @@ impl<T, V> Column<T, V> {
         I: IntoIterator<Item = A>,
         A: ColumnValue<V>,
     {
-        let vals = values
-            .into_iter()
-            .map(ColumnValue::into_sql_value)
-            .collect();
-        Expr::from_node(FilterNode::NotInArray(self.col_ref(), vals))
+        not_in_array(*self, values)
     }
 
     pub fn between<A: ColumnValue<V>, B: ColumnValue<V>>(&self, low: A, high: B) -> Expr<T> {
-        Expr::from_node(FilterNode::Between(
-            self.col_ref(),
-            low.into_sql_value(),
-            high.into_sql_value(),
-        ))
+        between(*self, low, high)
     }
+}
 
+impl<T, V> Column<T, Option<V>> {
     pub fn is_null(&self) -> Expr<T> {
-        Expr::from_node(FilterNode::IsNull(self.col_ref()))
+        is_null(*self)
     }
 
     pub fn is_not_null(&self) -> Expr<T> {
-        Expr::from_node(FilterNode::IsNotNull(self.col_ref()))
+        is_not_null(*self)
     }
 }
 
 impl<T> Column<T, String> {
     pub fn like(&self, pattern: impl Into<String>) -> Expr<T> {
-        Expr::from_node(FilterNode::Like(self.col_ref(), pattern.into()))
+        like(*self, pattern)
     }
 
     pub fn ilike(&self, pattern: impl Into<String>) -> Expr<T> {
-        Expr::from_node(FilterNode::Ilike(self.col_ref(), pattern.into()))
-    }
-}
-
-impl<T> Column<T, Option<String>> {
-    pub fn like(&self, pattern: impl Into<String>) -> Expr<T> {
-        Expr::from_node(FilterNode::Like(self.col_ref(), pattern.into()))
-    }
-
-    pub fn ilike(&self, pattern: impl Into<String>) -> Expr<T> {
-        Expr::from_node(FilterNode::Ilike(self.col_ref(), pattern.into()))
+        ilike(*self, pattern)
     }
 }

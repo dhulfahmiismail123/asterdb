@@ -203,8 +203,10 @@ pub fn expand_table(
     let const_table_ident = format_ident!("{}", table_name_str);
 
     let mut new_struct_fields = Vec::new();
+    let mut insert_push_stmts = Vec::new();
     let mut table_struct_fields = Vec::new();
     let mut table_const_inits = Vec::new();
+    let mut all_col_names = Vec::new();
     let mut fk_assertions = Vec::new();
     let mut schema_col_inserts = Vec::new();
     let mut schema_fk_inserts = Vec::new();
@@ -217,6 +219,7 @@ pub fn expand_table(
         let f_ty = &pf.ty;
         let f_name_str = f_ident.to_string();
         schema_col_order.push(quote! { #f_name_str.to_string() });
+        all_col_names.push(quote! { #f_name_str });
 
         table_struct_fields.push(quote! {
             #f_vis #f_ident: asterdb_orm::Column<#table_struct_ident, #f_ty>
@@ -236,6 +239,20 @@ pub fn expand_table(
             new_struct_fields.push(quote! {
                 #f_vis #f_ident: #new_ty
             });
+
+            if pf.meta.has_default && !pf.is_option {
+                insert_push_stmts.push(quote! {
+                    if let ::core::option::Option::Some(v) = self.#f_ident {
+                        cols.push(#f_name_str);
+                        vals.push(asterdb_core::SqlValue::from(v));
+                    }
+                });
+            } else {
+                insert_push_stmts.push(quote! {
+                    cols.push(#f_name_str);
+                    vals.push(asterdb_core::SqlValue::from(self.#f_ident));
+                });
+            }
         }
 
         if let Some((ref target_struct, ref target_col)) = pf.meta.references {
@@ -382,9 +399,24 @@ pub fn expand_table(
             #(#table_const_inits,)*
         };
 
+        impl asterdb_orm::Insertable<#table_struct_ident> for #new_struct_ident {
+            fn into_insert_parts(self) -> (::std::vec::Vec<&'static str>, ::std::vec::Vec<asterdb_core::SqlValue>) {
+                let mut cols = ::std::vec::Vec::new();
+                let mut vals = ::std::vec::Vec::new();
+                #(#insert_push_stmts)*
+                (cols, vals)
+            }
+        }
+
         impl asterdb_orm::TableMeta for #table_struct_ident {
+            type Model = #struct_ident;
+
             fn table_name() -> &'static str {
                 #table_name_str
+            }
+
+            fn all_columns() -> &'static [&'static str] {
+                &[#(#all_col_names),*]
             }
 
             fn schema() -> asterdb_core::TableDef {

@@ -1,14 +1,28 @@
 #![forbid(unsafe_code)]
 
+pub mod builder;
+pub mod driver;
 pub mod expr;
 pub mod pg;
+pub mod prelude;
 pub mod sqlite;
 
 pub use asterdb_core::{
     BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
     TableDef,
 };
-pub use expr::{ColumnRef, ColumnValue, Expr, FilterNode, and, not, or};
+pub use builder::{
+    AllColumns, DeleteBuilder, InsertBuilder, NullableColumn, SelectBuilder, Selectable,
+    UnboundSelect, UpdateBuilder, all,
+};
+pub use driver::SqliteDb;
+pub use expr::{
+    ColumnRef, ColumnValue, Direction, Expr, FilterNode, IntoExpr, JoinOn, ScopedExpr,
+    SetAssignment, and, between, eq, gt, gte, ilike, in_array, is_not_null, is_null, like, lt, lte,
+    ne, not, not_in_array, on_eq, or,
+};
+use sqlx::FromRow;
+use sqlx::sqlite::SqliteRow;
 use std::marker::PhantomData;
 
 #[derive(Debug)]
@@ -42,11 +56,25 @@ impl<T, V> Column<T, V> {
             _marker: PhantomData,
         }
     }
+
+    pub const fn col_ref(&self) -> ColumnRef {
+        ColumnRef {
+            table: self.table,
+            name: self.name,
+        }
+    }
 }
 
 pub trait TableMeta {
+    type Model: for<'r> FromRow<'r, SqliteRow> + Send + Unpin;
+
     fn table_name() -> &'static str;
     fn schema() -> TableDef;
+    fn all_columns() -> &'static [&'static str];
+}
+
+pub trait Insertable<T> {
+    fn into_insert_parts(self) -> (Vec<&'static str>, Vec<SqlValue>);
 }
 
 pub trait SameColumnBase<Other> {}

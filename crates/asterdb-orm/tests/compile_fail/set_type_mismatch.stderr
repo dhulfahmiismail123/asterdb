@@ -1,0 +1,23 @@
+error[E0277]: the trait bound `&str: ColumnValue<i32>` is not satisfied
+  --> tests/compile_fail/set_type_mismatch.rs:13:66
+   |
+13 |     let _bad = UpdateBuilder::<UsersTable>::new().set(users.age, "wrong_type");
+   |                                                   ---            ^^^^^^^^^^^^ the trait `ColumnValue<i32>` is not implemented for `&str`
+   |                                                   |
+   |                                                   required by a bound introduced by this call
+   |
+help: `&str` implements trait `ColumnValue<ColType>`
+  --> src/expr.rs
+   |
+   | impl ColumnValue<String> for &str {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ColumnValue<std::string::String>`
+...
+   | impl ColumnValue<Option<String>> for &str {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ColumnValue<std::option::Option<std::string::String>>`
+note: required by a bound in `asterdb_orm::UpdateBuilder::<T>::set`
+  --> src/builder/update.rs
+   |
+   | impl<T: TableMeta> UpdateBuilder<T> {
+...
+   |     pub fn set<V, A: ColumnValue<V>>(mut self, col: Column<T, V>, val: A) -> Self {
+   |                      ^^^^^^^^^^^^^^ required by this bound in `UpdateBuilder::<T>::set`

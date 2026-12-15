@@ -1,0 +1,20 @@
+error[E0277]: the trait bound `i64: SameColumnBase<std::string::String>` is not satisfied
+  --> tests/compile_fail/join_on_type_mismatch.rs:19:22
+   |
+19 |     let _bad = on_eq(users.id, posts.slug);
+   |                ----- ^^^^^^^^ the trait `SameColumnBase<std::string::String>` is not implemented for `i64`
+   |                |
+   |                required by a bound introduced by this call
+   |
+help: the trait `SameColumnBase<T>` is implemented for `std::option::Option<T>`
+  --> src/lib.rs
+   |
+   | impl<T> SameColumnBase<T> for Option<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `asterdb_orm::on_eq`
+  --> src/expr.rs
+   |
+   | pub fn on_eq<T1, T2, V1, V2>(c1: Column<T1, V1>, c2: Column<T2, V2>) -> JoinOn<T1, T2>
+   | where
+   |     V1: SameColumnBase<V2>,
+   |         ^^^^^^^^^^^^^^^^^^ required by this bound in `on_eq`

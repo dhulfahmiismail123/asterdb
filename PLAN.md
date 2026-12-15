@@ -4,9 +4,9 @@
 
 ## Phase 1: Workspace Setup & SQLite Core (`SPEC 01`, `SPEC 02`, `SPEC 03`, `SPEC 04`)
 - [x] **1.1 Workspace Scaffolding:** Initialize Cargo Workspace with 4 crates (`asterdb-core`, `asterdb-macros`, `asterdb-orm`, `asterdb-kit`), `#![forbid(unsafe_code)]`, directory structure per `docs/ARCHITECTURE.md`, and install crates via `cargo add`.
-- [x] **1.2 Core Types, Dialects - [ ] **1.2 Core Types, Dialects & Error Taxonomy (`SPEC 01`):** Error Taxonomy (`SPEC 01`):** Implement `SqlValue`, `CompiledQuery`, `Dialect` trait, `BTreeMap` metadata invariants, and `asterdb_core::Error` mappings.
-- [ ] **1.3 Schema Proc-Macro (`SPEC 02`):** Implement `#[table]`, `#[column(...)]`, `#[index]`, `#[unique_index]`, `#[composite_pk]`, `#[check]`, and `New<Struct>` codegen for SQLite.
-- [ ] **1.4 SQL Query Builder & DML (`SPEC 03`):** Implement `SELECT` (indexed tuple projections), `INSERT` (`ON CONFLICT`, `RETURNING`), `UPDATE`, `DELETE`, `JOIN`, filter operators, and `trybuild` compile-fail tests.
+- [x] **1.2 Core Types, Dialects & Error Taxonomy (`SPEC 01`):** Implement `SqlValue`, `CompiledQuery`, `Dialect` trait, `BTreeMap` metadata invariants, and `asterdb_core::Error` mappings.
+- [x] **1.3 Schema Proc-Macro (`SPEC 02`):** Implement `#[table]`, `#[column(...)]`, `#[index]`, `#[unique_index]`, `#[composite_pk]`, `#[check]`, and `New<Struct>` codegen for SQLite.
+- [x] **1.4 SQL Query Builder - [ ] **1.4 SQL Query Builder & DML DML (`SPEC 03`):** Implement `SELECT` (indexed tuple projections), `INSERT` (`ON CONFLICT`, `RETURNING`), `UPDATE`, `DELETE`, `JOIN`, filter operators, and `trybuild` compile-fail tests.
 - [ ] **1.5 Advanced SQL & Transactions (`SPEC 04`):** Implement `sql!` macro, aggregates (`GROUP BY`, `HAVING`), `CTE`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
 
 ## Phase 2: Relational Query API (`SPEC 05`)

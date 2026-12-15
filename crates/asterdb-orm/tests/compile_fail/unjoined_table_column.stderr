@@ -1,0 +1,25 @@
+error[E0277]: the trait bound `FromOnly<UsersTable>: TableInScope<PostsTable, OptionalJoin, _>` is not satisfied
+  --> tests/compile_fail/unjoined_table_column.rs:21:23
+   |
+21 |         .where_clause(eq(posts.title, "unjoined"));
+   |          ------------ ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `TableInScope<PostsTable, OptionalJoin, _>` is not implemented for `FromOnly<UsersTable>`
+   |          |
+   |          required by a bound introduced by this call
+   |
+help: `FromOnly<T>` implements trait `TableInScope<Tbl, Mode, Idx>`
+  --> src/builder/select.rs
+   |
+   | impl<T> TableInScope<T, RequiredJoin, Here> for FromOnly<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TableInScope<T, RequiredJoin, Here>`
+   | impl<T> TableInScope<T, OptionalJoin, Here> for FromOnly<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TableInScope<T, OptionalJoin, Here>`
+   = note: required for `SingleTable<PostsTable>` to implement `TablesInScope<FromOnly<UsersTable>, _>`
+note: required by a bound in `SelectBuilder::<P, Scope>::where_clause`
+  --> src/builder/select.rs
+   |
+   | impl<P, Scope> SelectBuilder<P, Scope> {
+...
+   |     pub fn where_clause<Idx, E: IntoExpr>(mut self, expr: E) -> Self
+   |     where
+   |         E::Tables: TablesInScope<Scope, Idx>,
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SelectBuilder::<P, Scope>::where_clause`

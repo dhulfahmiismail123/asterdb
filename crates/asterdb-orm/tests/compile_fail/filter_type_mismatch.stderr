@@ -18,6 +18,5 @@ note: required by a bound in `expr::<impl asterdb_orm::Column<T, V>>::eq`
   --> src/expr.rs
    |
    | impl<T, V> Column<T, V> {
-...
    |     pub fn eq<A: ColumnValue<V>>(&self, val: A) -> Expr<T> {
    |                  ^^^^^^^^^^^^^^ required by this bound in `expr::<impl Column<T, V>>::eq`
