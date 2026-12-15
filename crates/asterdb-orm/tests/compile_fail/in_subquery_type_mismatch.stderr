@@ -1,0 +1,17 @@
+error[E0271]: type mismatch resolving `<(Column<PostsTable, String>,) as Selectable<FromOnly<PostsTable>, (Here,)>>::Output == (i64,)`
+  --> tests/compile_fail/in_subquery_type_mismatch.rs:22:45
+   |
+22 |         .where_clause(in_subquery(users.id, text_subquery));
+   |                       -----------           ^^^^^^^^^^^^^ expected `(i64,)`, found `(String,)`
+   |                       |
+   |                       required by a bound introduced by this call
+   |
+   = note: expected tuple `(i64,)`
+              found tuple `(std::string::String,)`
+note: required by a bound in `asterdb_orm::in_subquery`
+  --> src/expr.rs
+   |
+   | pub fn in_subquery<T, V, Idx, Q>(col: Column<T, V>, subq: Q) -> Expr<T>
+   | where
+   |     Q: TypedSubquery<(V,), Idx>,
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `in_subquery`

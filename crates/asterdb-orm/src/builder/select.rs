@@ -1,5 +1,9 @@
-use crate::driver::sqlite::SqliteDb;
-use crate::expr::{ColumnRef, Direction, FilterNode, IntoExpr, JoinOn};
+use crate::builder::prepared::PreparedQuery;
+use crate::driver::sqlite::QueryExecutor;
+use crate::expr::{
+    AggregateExpr, ColumnRef, Direction, FilterNode, GlobalScope, IntoExpr, JoinOn, SingleTable,
+    SubqueryAst, TypedSqlFragment, TypedSubquery, render_reindexed_subquery,
+};
 use crate::{Column, TableMeta};
 use asterdb_core::{BindContext, CompiledQuery, Dialect, Error, Result, SqliteDialect};
 use sqlx::sqlite::SqliteRow;
@@ -37,10 +41,16 @@ pub struct FromOnly<T>(PhantomData<fn() -> T>);
 pub struct InnerJoined<Prev, R>(PhantomData<fn() -> (Prev, R)>);
 pub struct LeftJoined<Prev, R>(PhantomData<fn() -> (Prev, R)>);
 
+pub struct Ungrouped;
+pub struct Grouped;
+
 pub struct Here;
 pub struct There<Idx>(PhantomData<Idx>);
 
 pub trait TableInScope<Tbl, Mode, Idx> {}
+
+impl<T> TableInScope<T, RequiredJoin, Here> for GlobalScope {}
+impl<T> TableInScope<T, OptionalJoin, Here> for GlobalScope {}
 
 impl<T> TableInScope<T, RequiredJoin, Here> for FromOnly<T> {}
 impl<T> TableInScope<T, OptionalJoin, Here> for FromOnly<T> {}
@@ -60,7 +70,9 @@ impl<Prev, R, T, M, Idx> TableInScope<T, M, There<Idx>> for LeftJoined<Prev, R> 
 
 pub trait TablesInScope<Scope, Idx> {}
 
-impl<Scope, T, Idx> TablesInScope<Scope, Idx> for crate::expr::SingleTable<T> where
+impl<Scope> TablesInScope<Scope, ()> for GlobalScope {}
+
+impl<Scope, T, Idx> TablesInScope<Scope, Idx> for SingleTable<T> where
     Scope: TableInScope<T, OptionalJoin, Idx>
 {
 }
@@ -96,9 +108,25 @@ macro_rules! impl_sqlite_decode {
 
 impl_sqlite_decode!(i32, i64, f64, bool, String, Vec<u8>);
 
+pub enum ProjectionExpr {
+    Col(ColumnRef),
+    Agg(AggregateExpr<(), ()>),
+    Raw(crate::expr::SqlFragment),
+}
+
+impl ProjectionExpr {
+    pub fn render<D: Dialect>(&self, ctx: &mut BindContext<D>, has_joins: bool) -> String {
+        match self {
+            Self::Col(c) => c.render::<D>(has_joins),
+            Self::Agg(a) => a.render::<D>(has_joins),
+            Self::Raw(f) => f.render(ctx, has_joins),
+        }
+    }
+}
+
 pub trait SingleColumnItem<Scope, Idx> {
     type Output: SqliteDecode;
-    fn column_ref(&self) -> ColumnRef;
+    fn projection_expr(&self) -> ProjectionExpr;
 }
 
 impl<T, V, Scope, Idx> SingleColumnItem<Scope, Idx> for Column<T, V>
@@ -107,8 +135,8 @@ where
     V: SqliteDecode,
 {
     type Output = V;
-    fn column_ref(&self) -> ColumnRef {
-        self.col_ref()
+    fn projection_expr(&self) -> ProjectionExpr {
+        ProjectionExpr::Col(self.col_ref())
     }
 }
 
@@ -118,17 +146,43 @@ where
     Option<V>: SqliteDecode,
 {
     type Output = Option<V>;
-    fn column_ref(&self) -> ColumnRef {
-        ColumnRef {
+    fn projection_expr(&self) -> ProjectionExpr {
+        ProjectionExpr::Col(ColumnRef {
             table: self.table,
             name: self.name,
-        }
+        })
+    }
+}
+
+impl<T, Out, Scope, Idx> SingleColumnItem<Scope, Idx> for AggregateExpr<T, Out>
+where
+    Scope: TableInScope<T, OptionalJoin, Idx>,
+    Out: SqliteDecode,
+{
+    type Output = Out;
+    fn projection_expr(&self) -> ProjectionExpr {
+        ProjectionExpr::Agg(AggregateExpr::new(self.func, self.col))
+    }
+}
+
+impl<Out, Scope> SingleColumnItem<Scope, ()> for TypedSqlFragment<Out>
+where
+    Out: SqliteDecode,
+{
+    type Output = Out;
+    fn projection_expr(&self) -> ProjectionExpr {
+        ProjectionExpr::Raw(self.fragment.clone())
     }
 }
 
 pub trait Selectable<Scope, Idx = ()> {
     type Output;
-    fn render_projection<D: Dialect>(&self, from_table: &'static str, has_joins: bool) -> String;
+    fn render_projection<D: Dialect>(
+        &self,
+        ctx: &mut BindContext<D>,
+        from_table: &'static str,
+        has_joins: bool,
+    ) -> String;
     fn decode_sqlite(&self, row: &SqliteRow) -> Result<Self::Output>;
 }
 
@@ -138,7 +192,12 @@ where
 {
     type Output = T::Model;
 
-    fn render_projection<D: Dialect>(&self, _from_table: &'static str, _has_joins: bool) -> String {
+    fn render_projection<D: Dialect>(
+        &self,
+        _ctx: &mut BindContext<D>,
+        _from_table: &'static str,
+        _has_joins: bool,
+    ) -> String {
         T::all_columns()
             .iter()
             .map(|c| D::quote_ident(c))
@@ -160,12 +219,17 @@ macro_rules! impl_tuple_selectable {
             {
                 type Output = ($($param::Output,)+);
 
-                fn render_projection<D: Dialect>(&self, _from_table: &'static str, has_joins: bool) -> String {
+                fn render_projection<D: Dialect>(
+                    &self,
+                    ctx: &mut BindContext<D>,
+                    _from_table: &'static str,
+                    has_joins: bool,
+                ) -> String {
                     let parts = vec![
                         $(
                             format!(
                                 "{} AS {}",
-                                self.$idx.column_ref().render::<D>(has_joins),
+                                self.$idx.projection_expr().render::<D>(ctx, has_joins),
                                 D::quote_ident(&format!("__c{}", $idx))
                             )
                         ),+
@@ -224,46 +288,116 @@ pub struct OrderEntry {
     pub direction: Direction,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct CteDef {
+    pub name: String,
+    pub query: SubqueryAst,
+}
+
 pub struct UnboundSelect<P> {
     pub(crate) projection: P,
+    pub(crate) ctes: Vec<CteDef>,
 }
 
 impl<P> UnboundSelect<P> {
     pub fn new(projection: P) -> Self {
-        Self { projection }
+        Self {
+            projection,
+            ctes: Vec::new(),
+        }
     }
 
-    pub fn from<T: TableMeta>(self, _table: T) -> SelectBuilder<P, FromOnly<T>> {
+    pub fn with_ctes(projection: P, ctes: Vec<CteDef>) -> Self {
+        Self { projection, ctes }
+    }
+
+    pub fn from<T: TableMeta>(self, _table: T) -> SelectBuilder<P, FromOnly<T>, Ungrouped> {
         SelectBuilder {
             projection: self.projection,
+            ctes: self.ctes,
             from_table: T::table_name(),
             joins: Vec::new(),
             filter: None,
+            group_by: Vec::new(),
+            having: None,
             order_by: Vec::new(),
             limit: None,
             offset: None,
             _scope: PhantomData,
+            _group_state: PhantomData,
+        }
+    }
+
+    pub fn from_cte(self, cte: &CteDef) -> SelectBuilder<P, GlobalScope, Ungrouped> {
+        SelectBuilder {
+            projection: self.projection,
+            ctes: self.ctes,
+            from_table: Box::leak(cte.name.clone().into_boxed_str()),
+            joins: Vec::new(),
+            filter: None,
+            group_by: Vec::new(),
+            having: None,
+            order_by: Vec::new(),
+            limit: None,
+            offset: None,
+            _scope: PhantomData,
+            _group_state: PhantomData,
         }
     }
 }
 
-pub struct SelectBuilder<P, Scope> {
+pub struct SelectBuilder<P, Scope, GroupState = Ungrouped> {
     pub(crate) projection: P,
+    pub(crate) ctes: Vec<CteDef>,
     pub(crate) from_table: &'static str,
     pub(crate) joins: Vec<JoinEntry>,
     pub(crate) filter: Option<FilterNode>,
+    pub(crate) group_by: Vec<ColumnRef>,
+    pub(crate) having: Option<FilterNode>,
     pub(crate) order_by: Vec<OrderEntry>,
     pub(crate) limit: Option<u64>,
     pub(crate) offset: Option<u64>,
     pub(crate) _scope: PhantomData<fn() -> Scope>,
+    pub(crate) _group_state: PhantomData<fn() -> GroupState>,
 }
 
-impl<P, Scope> SelectBuilder<P, Scope> {
+struct PlaceholderDialect;
+
+impl Dialect for PlaceholderDialect {
+    fn name() -> &'static str {
+        "placeholder"
+    }
+
+    fn placeholder(index: usize) -> String {
+        format!("__ASTERDB_PARAM_{}__", index - 1)
+    }
+}
+
+impl<P, Scope, GroupState, SelIdx> TypedSubquery<P::Output, SelIdx>
+    for SelectBuilder<P, Scope, GroupState>
+where
+    P: Selectable<Scope, SelIdx>,
+{
+    fn into_subquery_ast(self) -> SubqueryAst {
+        let compiled = self.to_sql::<PlaceholderDialect, SelIdx>();
+        SubqueryAst {
+            sql_template: compiled.sql,
+            params: compiled.params,
+        }
+    }
+}
+
+impl<P, Scope, GroupState> SelectBuilder<P, Scope, GroupState> {
+    pub fn with_cte(mut self, cte: &CteDef) -> Self {
+        self.ctes.push(cte.clone());
+        self
+    }
+
     pub fn inner_join<R: TableMeta, L, Idx>(
         mut self,
         _table: R,
         on: JoinOn<L, R>,
-    ) -> SelectBuilder<P, InnerJoined<Scope, R>>
+    ) -> SelectBuilder<P, InnerJoined<Scope, R>, GroupState>
     where
         Scope: TableInScope<L, OptionalJoin, Idx>,
     {
@@ -275,13 +409,17 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         });
         SelectBuilder {
             projection: self.projection,
+            ctes: self.ctes,
             from_table: self.from_table,
             joins: self.joins,
             filter: self.filter,
+            group_by: self.group_by,
+            having: self.having,
             order_by: self.order_by,
             limit: self.limit,
             offset: self.offset,
             _scope: PhantomData,
+            _group_state: PhantomData,
         }
     }
 
@@ -289,7 +427,7 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         mut self,
         _table: R,
         on: JoinOn<L, R>,
-    ) -> SelectBuilder<P, LeftJoined<Scope, R>>
+    ) -> SelectBuilder<P, LeftJoined<Scope, R>, GroupState>
     where
         Scope: TableInScope<L, OptionalJoin, Idx>,
     {
@@ -301,13 +439,17 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         });
         SelectBuilder {
             projection: self.projection,
+            ctes: self.ctes,
             from_table: self.from_table,
             joins: self.joins,
             filter: self.filter,
+            group_by: self.group_by,
+            having: self.having,
             order_by: self.order_by,
             limit: self.limit,
             offset: self.offset,
             _scope: PhantomData,
+            _group_state: PhantomData,
         }
     }
 
@@ -321,6 +463,27 @@ impl<P, Scope> SelectBuilder<P, Scope> {
             None => node,
         });
         self
+    }
+
+    pub fn group_by<T, V, Idx>(mut self, col: Column<T, V>) -> SelectBuilder<P, Scope, Grouped>
+    where
+        Scope: TableInScope<T, OptionalJoin, Idx>,
+    {
+        self.group_by.push(col.col_ref());
+        SelectBuilder {
+            projection: self.projection,
+            ctes: self.ctes,
+            from_table: self.from_table,
+            joins: self.joins,
+            filter: self.filter,
+            group_by: self.group_by,
+            having: self.having,
+            order_by: self.order_by,
+            limit: self.limit,
+            offset: self.offset,
+            _scope: PhantomData,
+            _group_state: PhantomData,
+        }
     }
 
     pub fn order_by<T, V, Idx>(mut self, col: Column<T, V>, direction: Direction) -> Self
@@ -350,12 +513,26 @@ impl<P, Scope> SelectBuilder<P, Scope> {
     {
         let mut ctx = BindContext::<D>::new();
         let has_joins = !self.joins.is_empty();
+        let mut sql = String::new();
+
+        if !self.ctes.is_empty() {
+            let cte_parts: Vec<String> = self
+                .ctes
+                .iter()
+                .map(|cte| {
+                    let body = render_reindexed_subquery::<D>(&cte.query, &mut ctx);
+                    format!("{} AS ({body})", D::quote_ident(&cte.name))
+                })
+                .collect();
+            sql.push_str(&format!("WITH {} ", cte_parts.join(", ")));
+        }
+
         let base_table = D::quote_ident(self.from_table);
         let proj_sql = self
             .projection
-            .render_projection::<D>(self.from_table, has_joins);
+            .render_projection::<D>(&mut ctx, self.from_table, has_joins);
 
-        let mut sql = format!("SELECT {proj_sql} FROM {base_table}");
+        sql.push_str(&format!("SELECT {proj_sql} FROM {base_table}"));
 
         for join in &self.joins {
             let kw = match join.kind {
@@ -373,6 +550,20 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         if let Some(ref filter) = self.filter {
             let where_sql = filter.to_sql(&mut ctx, has_joins);
             sql.push_str(&format!(" WHERE {where_sql}"));
+        }
+
+        if !self.group_by.is_empty() {
+            let gb_cols: Vec<String> = self
+                .group_by
+                .iter()
+                .map(|c| c.render::<D>(has_joins))
+                .collect();
+            sql.push_str(&format!(" GROUP BY {}", gb_cols.join(", ")));
+        }
+
+        if let Some(ref having) = self.having {
+            let having_sql = having.to_sql(&mut ctx, has_joins);
+            sql.push_str(&format!(" HAVING {having_sql}"));
         }
 
         if !self.order_by.is_empty() {
@@ -403,7 +594,16 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         CompiledQuery::new(sql, ctx.into_params())
     }
 
-    pub async fn fetch_all<SelIdx>(&self, db: &SqliteDb) -> Result<Vec<P::Output>>
+    pub fn prepare<SelIdx>(&self) -> PreparedQuery<P::Output>
+    where
+        P: Selectable<Scope, SelIdx> + Clone + Send + Sync + 'static,
+    {
+        let compiled = self.to_sql::<SqliteDialect, SelIdx>();
+        let proj = self.projection.clone();
+        PreparedQuery::new(compiled, move |row| proj.decode_sqlite(row))
+    }
+
+    pub async fn fetch_all<SelIdx, E: QueryExecutor>(&self, db: &E) -> Result<Vec<P::Output>>
     where
         P: Selectable<Scope, SelIdx>,
     {
@@ -416,7 +616,10 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         Ok(out)
     }
 
-    pub async fn fetch_optional<SelIdx>(&self, db: &SqliteDb) -> Result<Option<P::Output>>
+    pub async fn fetch_optional<SelIdx, E: QueryExecutor>(
+        &self,
+        db: &E,
+    ) -> Result<Option<P::Output>>
     where
         P: Selectable<Scope, SelIdx>,
     {
@@ -433,10 +636,24 @@ impl<P, Scope> SelectBuilder<P, Scope> {
         }
     }
 
-    pub async fn fetch_one<SelIdx>(&self, db: &SqliteDb) -> Result<P::Output>
+    pub async fn fetch_one<SelIdx, E: QueryExecutor>(&self, db: &E) -> Result<P::Output>
     where
         P: Selectable<Scope, SelIdx>,
     {
         self.fetch_optional(db).await?.ok_or(Error::RowNotFound)
+    }
+}
+
+impl<P, Scope> SelectBuilder<P, Scope, Grouped> {
+    pub fn having<Idx, E: IntoExpr>(mut self, expr: E) -> Self
+    where
+        E::Tables: TablesInScope<Scope, Idx>,
+    {
+        let node = expr.into_filter_node();
+        self.having = Some(match self.having {
+            Some(existing) => FilterNode::And(vec![existing, node]),
+            None => node,
+        });
+        self
     }
 }

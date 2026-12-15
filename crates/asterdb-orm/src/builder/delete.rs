@@ -1,6 +1,6 @@
 use crate::TableMeta;
 use crate::builder::select::{FromOnly, TablesInScope};
-use crate::driver::sqlite::SqliteDb;
+use crate::driver::sqlite::QueryExecutor;
 use crate::expr::{FilterNode, IntoExpr};
 use asterdb_core::{BindContext, CompiledQuery, Dialect, Error, Result, SqliteDialect};
 use std::marker::PhantomData;
@@ -62,12 +62,12 @@ impl<T: TableMeta> DeleteBuilder<T> {
         CompiledQuery::new(sql, ctx.into_params())
     }
 
-    pub async fn execute(&self, db: &SqliteDb) -> Result<u64> {
+    pub async fn execute<E: QueryExecutor>(&self, db: &E) -> Result<u64> {
         let compiled = self.to_sql::<SqliteDialect>();
         db.execute_raw(compiled).await
     }
 
-    pub async fn fetch_all(&self, db: &SqliteDb) -> Result<Vec<T::Model>> {
+    pub async fn fetch_all<E: QueryExecutor>(&self, db: &E) -> Result<Vec<T::Model>> {
         let q = DeleteBuilder::<T> {
             filter: self.filter.clone(),
             returning: true,
@@ -77,7 +77,7 @@ impl<T: TableMeta> DeleteBuilder<T> {
         db.fetch_models::<T>(compiled).await
     }
 
-    pub async fn fetch_one(&self, db: &SqliteDb) -> Result<T::Model> {
+    pub async fn fetch_one<E: QueryExecutor>(&self, db: &E) -> Result<T::Model> {
         let mut rows = self.fetch_all(db).await?;
         if rows.is_empty() {
             Err(Error::RowNotFound)

@@ -7,7 +7,7 @@
 - [x] **1.2 Core Types, Dialects & Error Taxonomy (`SPEC 01`):** Implement `SqlValue`, `CompiledQuery`, `Dialect` trait, `BTreeMap` metadata invariants, and `asterdb_core::Error` mappings.
 - [x] **1.3 Schema Proc-Macro (`SPEC 02`):** Implement `#[table]`, `#[column(...)]`, `#[index]`, `#[unique_index]`, `#[composite_pk]`, `#[check]`, and `New<Struct>` codegen for SQLite.
 - [x] **1.4 SQL Query Builder & DML (`SPEC 03`):** Implement `SELECT` (indexed tuple projections), `INSERT` (`ON CONFLICT`, `RETURNING`), `UPDATE`, `DELETE`, `JOIN`, filter operators, and `trybuild` compile-fail tests.
-- [ ] **1.5 Advanced SQL & Transactions (`SPEC 04`):** Implement `sql!` macro, aggregates (`GROUP BY`, `HAVING`), `CTE`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
+- [x] **1.5 Advanced SQL & Transactions (`SPEC 04`):** Implement `sql!` macro, aggregates (`GROUP BY`, `HAVING`), `CTE`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
 
 ## Phase 2: Relational Query API (`SPEC 05`)
 - [ ] **2.1 Relations Macro:** Implement `relations!` macro for `One<T>` and `Many<T>` with compile-time PK/FK type checks.

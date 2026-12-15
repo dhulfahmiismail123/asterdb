@@ -73,12 +73,12 @@ db.transaction(|tx| async move {
 ```
 
 ## Progress & Verification Checklist
-- [ ] **1. Advanced SQL & Transaction Implementation**
-  - [ ] Implement `sql!` proc-macro, aggregate helpers, `.group_by()`, `.having()`, `db.cte()`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
-- [ ] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
-  - [ ] **`sql!` Safety:** Assert malicious string interpolation compiles to positional bind parameter.
-  - [ ] **Aggregates & CTEs:** Test `count`, `count_all`, `sum`, `avg`, `min`, `max`, `.group_by()`, `.having()`, chained CTEs, and parameter numbering continuity.
-- [ ] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/advanced_sql_tx_test.rs` & `tests/compile_fail/`)**
-  - [ ] **Integration (Prepared & Aggregates):** Execute `.prepare()` 10 times; verify `sum()` on empty table returns `None`.
-  - [ ] **Integration (Transactions):** Verify commit persistence and rollback upon `Err` across multi-table writes.
-  - [ ] **Compile-Fail (`trybuild`):** Calling `.having()` without `.group_by()` or type mismatch in `in_subquery(users.id, text_subquery)` fails compilation.
+- [x] **1. Advanced SQL & Transaction Implementation**
+  - [x] Implement `sql!` proc-macro, aggregate helpers, `.group_by()`, `.having()`, `db.cte()`, `in_subquery`, `exists`, `.prepare()`, and `db.transaction()`.
+- [x] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
+  - [x] **`sql!` Safety:** Assert malicious string interpolation compiles to positional bind parameter.
+  - [x] **Aggregates & CTEs:** Test `count`, `count_all`, `sum`, `avg`, `min`, `max`, `.group_by()`, `.having()`, chained CTEs, and parameter numbering continuity.
+- [x] **3. Integration & `trybuild` Compile-Fail Tests (`tests/integration_sqlite/advanced_sql_tx_test.rs` & `tests/compile_fail/`)**
+  - [x] **Integration (Prepared & Aggregates):** Execute `.prepare()` 10 times; verify `sum()` on empty table returns `None`.
+  - [x] **Integration (Transactions):** Verify commit persistence and rollback upon `Err` across multi-table writes.
+  - [x] **Compile-Fail (`trybuild`):** Calling `.having()` without `.group_by()` or type mismatch in `in_subquery(users.id, text_subquery)` fails compilation.

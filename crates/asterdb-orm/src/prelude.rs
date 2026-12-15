@@ -1,14 +1,16 @@
 pub use crate::builder::{
-    AllColumns, ConflictTarget, DeleteBuilder, InsertBuilder, NullableColumn, SelectBuilder,
-    Selectable, SetAssignments, UnboundSelect, UpdateBuilder, all,
+    AllColumns, ConflictTarget, CteDef, DeleteBuilder, InsertBuilder, NullableColumn,
+    PreparedQuery, SelectBuilder, Selectable, SetAssignments, UnboundSelect, UpdateBuilder, all,
 };
-pub use crate::driver::SqliteDb;
+pub use crate::driver::{CteScope, QueryExecutor, SqliteDb, SqliteTx};
 pub use crate::expr::{
-    ColumnRef, ColumnValue, Direction, Expr, FilterNode, IntoExpr, JoinOn, ScopedExpr,
-    SetAssignment, and, between, eq, gt, gte, ilike, in_array, is_not_null, is_null, like, lt, lte,
-    ne, not, not_in_array, on_eq, or,
+    AggregateExpr, AggregateFunc, ColumnRef, ColumnValue, Direction, Expr, FilterNode, IntoExpr,
+    JoinOn, ScopedExpr, SetAssignment, SqlArg, SqlChunk, SqlFragment, TypedSqlFragment,
+    TypedSubquery, and, avg, between, count, count_all, eq, exists, gt, gte, ilike, in_array,
+    in_subquery, is_not_null, is_null, like, lt, lte, max, min, ne, not, not_in_array, on_eq, or,
+    sum,
 };
-pub use crate::{Column, Insertable, SameColumnBase, TableMeta, set};
+pub use crate::{Column, Insertable, SameColumnBase, TableMeta, set, sql};
 pub use asterdb_core::{
     BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
     TableDef,

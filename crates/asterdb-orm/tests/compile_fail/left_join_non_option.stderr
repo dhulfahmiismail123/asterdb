@@ -14,12 +14,12 @@ help: `FromOnly<T>` implements trait `TableInScope<Tbl, Mode, Idx>`
    = note: required for `LeftJoined<FromOnly<UsersTable>, PostsTable>` to implement `TableInScope<PostsTable, RequiredJoin, There<_>>`
    = note: required for `asterdb_orm::Column<PostsTable, std::string::String>` to implement `SingleColumnItem<LeftJoined<FromOnly<UsersTable>, PostsTable>, There<_>>`
    = note: required for `(asterdb_orm::Column<UsersTable, i64>, asterdb_orm::Column<PostsTable, std::string::String>)` to implement `Selectable<LeftJoined<FromOnly<UsersTable>, PostsTable>, (There<Here>, There<_>)>`
-note: required by a bound in `SelectBuilder::<P, Scope>::to_sql`
+note: required by a bound in `SelectBuilder::<P, Scope, GroupState>::to_sql`
   --> src/builder/select.rs
    |
-   | impl<P, Scope> SelectBuilder<P, Scope> {
+   | impl<P, Scope, GroupState> SelectBuilder<P, Scope, GroupState> {
 ...
    |     pub fn to_sql<D: Dialect, SelIdx>(&self) -> CompiledQuery
    |     where
    |         P: Selectable<Scope, SelIdx>,
-   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SelectBuilder::<P, Scope>::to_sql`
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SelectBuilder::<P, Scope, GroupState>::to_sql`

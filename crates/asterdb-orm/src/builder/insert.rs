@@ -1,4 +1,4 @@
-use crate::driver::sqlite::SqliteDb;
+use crate::driver::sqlite::QueryExecutor;
 use crate::expr::SetAssignment;
 use crate::{Column, Insertable, TableMeta};
 use asterdb_core::{BindContext, CompiledQuery, Dialect, Error, Result, SqlValue, SqliteDialect};
@@ -215,7 +215,7 @@ impl<T: TableMeta> InsertBuilder<T> {
         CompiledQuery::new(sql, ctx.into_params())
     }
 
-    pub async fn execute(&self, db: &SqliteDb) -> Result<u64> {
+    pub async fn execute<E: QueryExecutor>(&self, db: &E) -> Result<u64> {
         if self.rows.is_empty() {
             return Ok(0);
         }
@@ -223,7 +223,7 @@ impl<T: TableMeta> InsertBuilder<T> {
         db.execute_raw(compiled).await
     }
 
-    pub async fn fetch_all(&self, db: &SqliteDb) -> Result<Vec<T::Model>> {
+    pub async fn fetch_all<E: QueryExecutor>(&self, db: &E) -> Result<Vec<T::Model>> {
         if self.rows.is_empty() {
             return Ok(Vec::new());
         }
@@ -238,7 +238,7 @@ impl<T: TableMeta> InsertBuilder<T> {
         db.fetch_models::<T>(compiled).await
     }
 
-    pub async fn fetch_one(&self, db: &SqliteDb) -> Result<T::Model> {
+    pub async fn fetch_one<E: QueryExecutor>(&self, db: &E) -> Result<T::Model> {
         let mut rows = self.fetch_all(db).await?;
         if rows.is_empty() {
             Err(Error::RowNotFound)

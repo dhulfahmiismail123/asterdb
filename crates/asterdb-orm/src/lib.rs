@@ -11,15 +11,18 @@ pub use asterdb_core::{
     BindContext, CompiledQuery, Dialect, Error, PostgresDialect, Result, SqlValue, SqliteDialect,
     TableDef,
 };
+pub use asterdb_macros::sql;
 pub use builder::{
-    AllColumns, DeleteBuilder, InsertBuilder, NullableColumn, SelectBuilder, Selectable,
-    UnboundSelect, UpdateBuilder, all,
+    AllColumns, CteDef, DeleteBuilder, InsertBuilder, NullableColumn, PreparedQuery, SelectBuilder,
+    Selectable, UnboundSelect, UpdateBuilder, all,
 };
-pub use driver::SqliteDb;
+pub use driver::{CteScope, QueryExecutor, SqliteDb, SqliteTx};
 pub use expr::{
-    ColumnRef, ColumnValue, Direction, Expr, FilterNode, IntoExpr, JoinOn, ScopedExpr,
-    SetAssignment, and, between, eq, gt, gte, ilike, in_array, is_not_null, is_null, like, lt, lte,
-    ne, not, not_in_array, on_eq, or,
+    AggregateExpr, AggregateFunc, ColumnRef, ColumnValue, Direction, Expr, FilterNode, IntoExpr,
+    JoinOn, ScopedExpr, SetAssignment, SqlArg, SqlChunk, SqlFragment, TypedSqlFragment,
+    TypedSubquery, and, avg, between, count, count_all, eq, exists, gt, gte, ilike, in_array,
+    in_subquery, is_not_null, is_null, like, lt, lte, max, min, ne, not, not_in_array, on_eq, or,
+    sum,
 };
 use sqlx::FromRow;
 use sqlx::sqlite::SqliteRow;

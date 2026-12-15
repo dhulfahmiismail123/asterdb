@@ -1,0 +1,7 @@
+error[E0599]: no method named `having` found for struct `SelectBuilder<(asterdb_orm::Column<PostsTable, i64>, AggregateExpr<_, i64>), FromOnly<PostsTable>>` in the current scope
+  --> tests/compile_fail/having_without_group_by.rs:15:10
+   |
+13 |     let _bad = UnboundSelect::new((posts.author_id, count_all()))
+14 |         .from(posts)
+15 |         .having(gt(count_all(), 2_i64));
+   |          ^^^^^^ private field, not a method

@@ -14,12 +14,12 @@ help: `FromOnly<T>` implements trait `TableInScope<Tbl, Mode, Idx>`
    | impl<T> TableInScope<T, OptionalJoin, Here> for FromOnly<T> {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TableInScope<T, OptionalJoin, Here>`
    = note: required for `SingleTable<PostsTable>` to implement `TablesInScope<FromOnly<UsersTable>, _>`
-note: required by a bound in `SelectBuilder::<P, Scope>::where_clause`
+note: required by a bound in `SelectBuilder::<P, Scope, GroupState>::where_clause`
   --> src/builder/select.rs
    |
-   | impl<P, Scope> SelectBuilder<P, Scope> {
+   | impl<P, Scope, GroupState> SelectBuilder<P, Scope, GroupState> {
 ...
    |     pub fn where_clause<Idx, E: IntoExpr>(mut self, expr: E) -> Self
    |     where
    |         E::Tables: TablesInScope<Scope, Idx>,
-   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SelectBuilder::<P, Scope>::where_clause`
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SelectBuilder::<P, Scope, GroupState>::where_clause`

@@ -1,5 +1,5 @@
 use crate::{Column, SameColumnBase};
-use asterdb_core::{BindContext, Dialect, PostgresDialect, SqlValue};
+use asterdb_core::{BindContext, CompiledQuery, Dialect, PostgresDialect, SqlValue};
 use std::marker::PhantomData;
 
 pub trait ColumnValue<ColType> {
@@ -51,26 +51,171 @@ impl ColumnRef {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Asc,
-    Desc,
+pub enum AggregateFunc {
+    CountAll,
+    Count,
+    Sum,
+    Avg,
+    Min,
+    Max,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OrderByClause<T> {
-    pub col: ColumnRef,
-    pub direction: Direction,
-    _marker: PhantomData<fn() -> T>,
+pub struct AggregateExpr<T, Out> {
+    pub func: AggregateFunc,
+    pub col: Option<ColumnRef>,
+    _marker: PhantomData<fn() -> (T, Out)>,
 }
 
-impl<T> OrderByClause<T> {
-    pub fn new(col: ColumnRef, direction: Direction) -> Self {
+impl<T, Out> AggregateExpr<T, Out> {
+    pub const fn new(func: AggregateFunc, col: Option<ColumnRef>) -> Self {
         Self {
+            func,
             col,
-            direction,
             _marker: PhantomData,
         }
     }
+
+    pub fn render<D: Dialect>(&self, qualified: bool) -> String {
+        match (self.func, self.col) {
+            (AggregateFunc::CountAll, _) => "COUNT(*)".to_string(),
+            (AggregateFunc::Count, Some(c)) => format!("COUNT({})", c.render::<D>(qualified)),
+            (AggregateFunc::Sum, Some(c)) => format!("SUM({})", c.render::<D>(qualified)),
+            (AggregateFunc::Avg, Some(c)) => format!("AVG({})", c.render::<D>(qualified)),
+            (AggregateFunc::Min, Some(c)) => format!("MIN({})", c.render::<D>(qualified)),
+            (AggregateFunc::Max, Some(c)) => format!("MAX({})", c.render::<D>(qualified)),
+            _ => "COUNT(*)".to_string(),
+        }
+    }
+}
+
+pub const fn count_all<T>() -> AggregateExpr<T, i64> {
+    AggregateExpr::new(AggregateFunc::CountAll, None)
+}
+
+pub const fn count<T, V>(col: Column<T, V>) -> AggregateExpr<T, i64> {
+    AggregateExpr::new(AggregateFunc::Count, Some(col.col_ref()))
+}
+
+pub const fn sum<T, V>(col: Column<T, V>) -> AggregateExpr<T, Option<V>> {
+    AggregateExpr::new(AggregateFunc::Sum, Some(col.col_ref()))
+}
+
+pub const fn avg<T, V>(col: Column<T, V>) -> AggregateExpr<T, Option<f64>> {
+    AggregateExpr::new(AggregateFunc::Avg, Some(col.col_ref()))
+}
+
+pub const fn min<T, V>(col: Column<T, V>) -> AggregateExpr<T, Option<V>> {
+    AggregateExpr::new(AggregateFunc::Min, Some(col.col_ref()))
+}
+
+pub const fn max<T, V>(col: Column<T, V>) -> AggregateExpr<T, Option<V>> {
+    AggregateExpr::new(AggregateFunc::Max, Some(col.col_ref()))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SqlChunk {
+    Raw(String),
+    Column(ColumnRef),
+    Param(SqlValue),
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SqlFragment {
+    pub chunks: Vec<SqlChunk>,
+}
+
+impl SqlFragment {
+    pub fn new() -> Self {
+        Self { chunks: Vec::new() }
+    }
+
+    pub fn push_literal(&mut self, lit: &str) {
+        self.chunks.push(SqlChunk::Raw(lit.to_string()));
+    }
+
+    pub fn push_column(&mut self, col: ColumnRef) {
+        self.chunks.push(SqlChunk::Column(col));
+    }
+
+    pub fn push_param(&mut self, val: SqlValue) {
+        self.chunks.push(SqlChunk::Param(val));
+    }
+
+    pub fn as_type<Out>(self) -> TypedSqlFragment<Out> {
+        TypedSqlFragment {
+            fragment: self,
+            _marker: PhantomData,
+        }
+    }
+
+    pub fn render<D: Dialect>(&self, ctx: &mut BindContext<D>, qualified: bool) -> String {
+        let mut out = String::new();
+        for chunk in &self.chunks {
+            match chunk {
+                SqlChunk::Raw(s) => out.push_str(s),
+                SqlChunk::Column(col) => out.push_str(&col.render::<D>(qualified)),
+                SqlChunk::Param(val) => out.push_str(&ctx.bind(val.clone())),
+            }
+        }
+        out
+    }
+
+    pub fn to_sql<D: Dialect>(&self) -> CompiledQuery {
+        let mut ctx = BindContext::<D>::new();
+        let sql = self.render(&mut ctx, false);
+        CompiledQuery::new(sql, ctx.into_params())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypedSqlFragment<Out> {
+    pub fragment: SqlFragment,
+    _marker: PhantomData<fn() -> Out>,
+}
+
+pub trait SqlArg {
+    fn append_to_fragment(self, frag: &mut SqlFragment);
+}
+
+impl<T, V> SqlArg for Column<T, V> {
+    fn append_to_fragment(self, frag: &mut SqlFragment) {
+        frag.push_column(self.col_ref());
+    }
+}
+
+impl<T, V> SqlArg for &Column<T, V> {
+    fn append_to_fragment(self, frag: &mut SqlFragment) {
+        frag.push_column(self.col_ref());
+    }
+}
+
+impl<V: Into<SqlValue>> SqlArg for V {
+    fn append_to_fragment(self, frag: &mut SqlFragment) {
+        frag.push_param(self.into());
+    }
+}
+
+pub struct GlobalScope;
+
+impl IntoExpr for SqlFragment {
+    type Tables = GlobalScope;
+    fn into_filter_node(self) -> FilterNode {
+        FilterNode::RawFragment(self)
+    }
+}
+
+impl<Out> IntoExpr for TypedSqlFragment<Out> {
+    type Tables = GlobalScope;
+    fn into_filter_node(self) -> FilterNode {
+        FilterNode::RawFragment(self.fragment)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Asc,
+    Desc,
 }
 
 #[derive(Debug, PartialEq)]
@@ -108,19 +253,34 @@ pub struct JoinOn<Left, Right> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct SubqueryAst {
+    pub sql_template: String,
+    pub params: Vec<SqlValue>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum FilterNode {
     RawBool(bool),
+    RawFragment(SqlFragment),
     Eq(ColumnRef, SqlValue),
     Ne(ColumnRef, SqlValue),
     Gt(ColumnRef, SqlValue),
     Gte(ColumnRef, SqlValue),
     Lt(ColumnRef, SqlValue),
     Lte(ColumnRef, SqlValue),
+    AggEq(AggregateFunc, Option<ColumnRef>, SqlValue),
+    AggNe(AggregateFunc, Option<ColumnRef>, SqlValue),
+    AggGt(AggregateFunc, Option<ColumnRef>, SqlValue),
+    AggGte(AggregateFunc, Option<ColumnRef>, SqlValue),
+    AggLt(AggregateFunc, Option<ColumnRef>, SqlValue),
+    AggLte(AggregateFunc, Option<ColumnRef>, SqlValue),
     EqCol(ColumnRef, ColumnRef),
     Like(ColumnRef, String),
     Ilike(ColumnRef, String),
     InArray(ColumnRef, Vec<SqlValue>),
     NotInArray(ColumnRef, Vec<SqlValue>),
+    InSubquery(ColumnRef, Box<SubqueryAst>),
+    Exists(Box<SubqueryAst>),
     Between(ColumnRef, SqlValue, SqlValue),
     IsNull(ColumnRef),
     IsNotNull(ColumnRef),
@@ -134,6 +294,7 @@ impl FilterNode {
         match self {
             Self::RawBool(true) => "1 = 1".to_string(),
             Self::RawBool(false) => "1 = 0".to_string(),
+            Self::RawFragment(frag) => frag.render(ctx, qualified),
             Self::Eq(col, val) => {
                 let ph = ctx.bind(val.clone());
                 format!("{} = {ph}", col.render::<D>(qualified))
@@ -157,6 +318,36 @@ impl FilterNode {
             Self::Lte(col, val) => {
                 let ph = ctx.bind(val.clone());
                 format!("{} <= {ph}", col.render::<D>(qualified))
+            }
+            Self::AggEq(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} = {ph}")
+            }
+            Self::AggNe(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} != {ph}")
+            }
+            Self::AggGt(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} > {ph}")
+            }
+            Self::AggGte(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} >= {ph}")
+            }
+            Self::AggLt(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} < {ph}")
+            }
+            Self::AggLte(func, col, val) => {
+                let agg = AggregateExpr::<(), ()>::new(*func, *col).render::<D>(qualified);
+                let ph = ctx.bind(val.clone());
+                format!("{agg} <= {ph}")
             }
             Self::EqCol(left, right) => {
                 format!(
@@ -202,6 +393,14 @@ impl FilterNode {
                     placeholders.join(", ")
                 )
             }
+            Self::InSubquery(col, sub) => {
+                let sub_sql = render_reindexed_subquery::<D>(sub, ctx);
+                format!("{} IN ({sub_sql})", col.render::<D>(qualified))
+            }
+            Self::Exists(sub) => {
+                let sub_sql = render_reindexed_subquery::<D>(sub, ctx);
+                format!("EXISTS ({sub_sql})")
+            }
             Self::Between(col, low, high) => {
                 let ph_low = ctx.bind(low.clone());
                 let ph_high = ctx.bind(high.clone());
@@ -235,6 +434,19 @@ impl FilterNode {
             Self::Not(inner) => format!("NOT ({})", inner.to_sql(ctx, qualified)),
         }
     }
+}
+
+pub(crate) fn render_reindexed_subquery<D: Dialect>(
+    sub: &SubqueryAst,
+    ctx: &mut BindContext<D>,
+) -> String {
+    let mut rendered = sub.sql_template.clone();
+    for (idx, val) in sub.params.iter().cloned().enumerate() {
+        let token = format!("__ASTERDB_PARAM_{idx}__");
+        let ph = ctx.bind(val);
+        rendered = rendered.replace(&token, &ph);
+    }
+    rendered
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -293,28 +505,79 @@ impl<Tables> IntoExpr for ScopedExpr<Tables> {
     }
 }
 
-pub fn eq<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Eq(col.col_ref(), val.into_sql_value()))
+pub trait FilterOperand<T, V> {
+    fn build_eq(self, val: SqlValue) -> FilterNode;
+    fn build_ne(self, val: SqlValue) -> FilterNode;
+    fn build_gt(self, val: SqlValue) -> FilterNode;
+    fn build_gte(self, val: SqlValue) -> FilterNode;
+    fn build_lt(self, val: SqlValue) -> FilterNode;
+    fn build_lte(self, val: SqlValue) -> FilterNode;
 }
 
-pub fn ne<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Ne(col.col_ref(), val.into_sql_value()))
+impl<T, V> FilterOperand<T, V> for Column<T, V> {
+    fn build_eq(self, val: SqlValue) -> FilterNode {
+        FilterNode::Eq(self.col_ref(), val)
+    }
+    fn build_ne(self, val: SqlValue) -> FilterNode {
+        FilterNode::Ne(self.col_ref(), val)
+    }
+    fn build_gt(self, val: SqlValue) -> FilterNode {
+        FilterNode::Gt(self.col_ref(), val)
+    }
+    fn build_gte(self, val: SqlValue) -> FilterNode {
+        FilterNode::Gte(self.col_ref(), val)
+    }
+    fn build_lt(self, val: SqlValue) -> FilterNode {
+        FilterNode::Lt(self.col_ref(), val)
+    }
+    fn build_lte(self, val: SqlValue) -> FilterNode {
+        FilterNode::Lte(self.col_ref(), val)
+    }
 }
 
-pub fn gt<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Gt(col.col_ref(), val.into_sql_value()))
+impl<T, V> FilterOperand<T, V> for AggregateExpr<T, V> {
+    fn build_eq(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggEq(self.func, self.col, val)
+    }
+    fn build_ne(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggNe(self.func, self.col, val)
+    }
+    fn build_gt(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggGt(self.func, self.col, val)
+    }
+    fn build_gte(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggGte(self.func, self.col, val)
+    }
+    fn build_lt(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggLt(self.func, self.col, val)
+    }
+    fn build_lte(self, val: SqlValue) -> FilterNode {
+        FilterNode::AggLte(self.func, self.col, val)
+    }
 }
 
-pub fn gte<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Gte(col.col_ref(), val.into_sql_value()))
+pub fn eq<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_eq(val.into_sql_value()))
 }
 
-pub fn lt<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Lt(col.col_ref(), val.into_sql_value()))
+pub fn ne<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_ne(val.into_sql_value()))
 }
 
-pub fn lte<T, V, A: ColumnValue<V>>(col: Column<T, V>, val: A) -> Expr<T> {
-    Expr::from_node(FilterNode::Lte(col.col_ref(), val.into_sql_value()))
+pub fn gt<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_gt(val.into_sql_value()))
+}
+
+pub fn gte<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_gte(val.into_sql_value()))
+}
+
+pub fn lt<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_lt(val.into_sql_value()))
+}
+
+pub fn lte<T, V, O: FilterOperand<T, V>, A: ColumnValue<V>>(lhs: O, val: A) -> Expr<T> {
+    Expr::from_node(lhs.build_lte(val.into_sql_value()))
 }
 
 pub fn is_null<T, V>(col: Column<T, Option<V>>) -> Expr<T> {
@@ -347,6 +610,30 @@ where
         .map(ColumnValue::into_sql_value)
         .collect();
     Expr::from_node(FilterNode::NotInArray(col.col_ref(), vals))
+}
+
+pub trait TypedSubquery<Out, Idx = ()> {
+    fn into_subquery_ast(self) -> SubqueryAst;
+}
+
+pub fn in_subquery<T, V, Idx, Q>(col: Column<T, V>, subq: Q) -> Expr<T>
+where
+    Q: TypedSubquery<(V,), Idx>,
+{
+    Expr::from_node(FilterNode::InSubquery(
+        col.col_ref(),
+        Box::new(subq.into_subquery_ast()),
+    ))
+}
+
+pub fn exists<Out, Idx, Q>(subq: Q) -> ScopedExpr<GlobalScope>
+where
+    Q: TypedSubquery<Out, Idx>,
+{
+    ScopedExpr {
+        node: FilterNode::Exists(Box::new(subq.into_subquery_ast())),
+        _tables: PhantomData,
+    }
 }
 
 pub fn between<T, V, A: ColumnValue<V>, B: ColumnValue<V>>(
