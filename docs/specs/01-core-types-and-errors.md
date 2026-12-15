@@ -55,12 +55,12 @@ assert_eq!(PostgresDialect::placeholder(1), "$1");
 ```
 
 ## Progress & Verification Checklist
-- [ ] **1. Core Structures Implementation**
-  - [ ] Implement `SqlValue` enum with `From<T>` for all supported Rust primitives and `Option<T>`.
-  - [ ] Implement `CompiledQuery` struct and `Dialect` trait (`SqliteDialect`, `PostgresDialect`).
-  - [ ] Implement `Error` enum with `thiserror::Error` and driver error code mappers.
-- [ ] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
-  - [ ] **Placeholder Indexing:** Verify sequential placeholder generation (`?1..=?50` for SQLite; `$1..=$50` for Postgres) and index reset between queries.
-  - [ ] **Edge Values:** Test `i64::MIN`, `i64::MAX`, `f64::NAN`, empty `Vec<u8>`, nested JSON, and `Option::None` conversions.
-  - [ ] **Error Mapping:** Test SQLite (`2067`, `787`, `275`) and Postgres (`23505`, `23503`, `23514`) error code mapping.
-  - [ ] **Determinism:** Insert keys into metadata `BTreeMap` in reverse order and assert serialized JSON is byte-identical.
+- [x] **1. Core Structures Implementation**
+  - [x] Implement `SqlValue` enum with `From<T>` for all supported Rust primitives and `Option<T>`.
+  - [x] Implement `CompiledQuery` struct and `Dialect` trait (`SqliteDialect`, `PostgresDialect`).
+  - [x] Implement `Error` enum with `thiserror::Error` and driver error code mappers.
+- [x] **2. Comprehensive Unit Tests (`tests/unit/core_ast_test.rs`)**
+  - [x] **Placeholder Indexing:** Verify sequential placeholder generation (`?1..=?50` for SQLite; `$1..=$50` for Postgres) and index reset between queries.
+  - [x] **Edge Values:** Test `i64::MIN`, `i64::MAX`, `f64::NAN`, empty `Vec<u8>`, nested JSON, and `Option::None` conversions.
+  - [x] **Error Mapping:** Test SQLite (`2067`, `787`, `275`) and Postgres (`23505`, `23503`, `23514`) error code mapping.
+  - [x] **Determinism:** Insert keys into metadata `BTreeMap` in reverse order and assert serialized JSON is byte-identical.
